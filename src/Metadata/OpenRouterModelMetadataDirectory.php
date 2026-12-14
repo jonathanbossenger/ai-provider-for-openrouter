@@ -52,6 +52,14 @@ use WordPress\OpenRouterAiProvider\Provider\OpenRouterProvider;
  */
 class OpenRouterModelMetadataDirectory extends AbstractApiBasedModelMetadataDirectory
 {
+    /** @var list<string> Well-known MP3+voice TTS models prioritized ahead of raw catalog order. */
+    private const PREFERRED_SPEECH_MODELS = [
+        'elevenlabs/eleven-v4-turbo',
+        'elevenlabs/eleven-v4',
+        'elevenlabs/eleven-flash-v2.5',
+        'elevenlabs/eleven-v3',
+        'deepgram/aura-2',
+    ];
     /**
      * Restore SDK enum singletons after a persistent cache unserializes models.
      * SDK 0.4.3 compares nested modality values by object identity during
@@ -211,6 +219,7 @@ class OpenRouterModelMetadataDirectory extends AbstractApiBasedModelMetadataDire
             return [];
         }
 
+        $curated = [];
         $preferred = [];
         $fallback = [];
         foreach ($responseData['data'] as $model) {
@@ -221,14 +230,18 @@ class OpenRouterModelMetadataDirectory extends AbstractApiBasedModelMetadataDire
             if ($parsed === null) {
                 continue;
             }
-            if ($parsed['hasPreferredDefaults']) {
+            $curatedIndex = array_search($parsed['metadata']->getId(), self::PREFERRED_SPEECH_MODELS, true);
+            if ($curatedIndex !== false) {
+                $curated[(int) $curatedIndex] = $parsed['metadata'];
+            } elseif ($parsed['hasPreferredDefaults']) {
                 $preferred[] = $parsed['metadata'];
             } else {
                 $fallback[] = $parsed['metadata'];
             }
         }
+        ksort($curated);
 
-        return array_merge($preferred, $fallback);
+        return array_merge(array_values($curated), $preferred, $fallback);
     }
 
     /**
