@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace WordPress\OpenRouterAiProvider\Models;
 
 use WordPress\AiClient\Common\Exception\InvalidArgumentException;
+use WordPress\AiClient\Messages\DTO\Message;
+use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Providers\Http\DTO\Request;
 use WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum;
 use WordPress\AiClient\Providers\Models\Enums\OptionEnum;
@@ -188,6 +190,50 @@ class OpenRouterTextGenerationModel extends AbstractOpenAiCompatibleTextGenerati
             $envelope['schema'] = new \stdClass();
         }
         return ['type' => 'json_schema', 'json_schema' => $envelope];
+    }
+
+    /**
+     * Splits multi-part function-response messages into individual tool messages
+     * so parallel tool-call rounds conform to Chat Completions while preserving
+     * strict rejection for mixed messages.
+     *
+     * @since 1.1.0
+     *
+     * @param list<Message> $messages The messages to prepare.
+     * @param string|null $systemInstruction Optional system instruction.
+     * @return list<array<string, mixed>> The prepared messages parameter.
+     */
+    protected function prepareMessagesParam(array $messages, ?string $systemInstruction = null): array
+    {
+        $expanded = [];
+        foreach ($messages as $message) {
+            $parts = $message->getParts();
+            if (count($parts) > 1 && $this->isAllFunctionResponses($parts)) {
+                foreach ($parts as $part) {
+                    $expanded[] = new Message($message->getRole(), [$part]);
+                }
+                continue;
+            }
+            $expanded[] = $message;
+        }
+
+        return parent::prepareMessagesParam($expanded, $systemInstruction);
+    }
+
+    /**
+     * @since 1.1.0
+     *
+     * @param list<MessagePart> $parts Message parts.
+     * @return bool True when every part is a function response.
+     */
+    private function isAllFunctionResponses(array $parts): bool
+    {
+        foreach ($parts as $part) {
+            if (!$part->getType()->isFunctionResponse()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
