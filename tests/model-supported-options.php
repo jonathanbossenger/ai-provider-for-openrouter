@@ -119,6 +119,64 @@ $tests = [
     'structured_outputs keeps the existing JSON and schema mappings' => static function (): void {
         expectOptions(metadata(['supported_parameters' => ['structured_outputs']]), ['outputSchema']);
     },
+    'batch variants are filtered out and openrouter/auto is sorted first as text-only' => static function (): void {
+        $directory = new class () extends MetadataDirectoryForTest {
+            /**
+             * @param list<array<string, mixed>> $models
+             * @return list<ModelMetadata>
+             */
+            public function parseList(array $models): array
+            {
+                return $this->parseResponseToModelMetadataList(
+                    new \WordPress\AiClient\Providers\Http\DTO\Response(200, [], (string) json_encode(['data' => $models]))
+                );
+            }
+        };
+
+        $list = $directory->parseList([
+            ['id' => 'deepseek/deepseek-v4.1-flash-1214', 'name' => 'DeepSeek'],
+            ['id' => 'openai/gpt-6.3-astra:batch', 'name' => 'Astra Batch'],
+            [
+                'id' => 'google/gemini-2.5-flash-image',
+                'name' => 'Gemini Image',
+                'architecture' => ['input_modalities' => ['text'], 'output_modalities' => ['text', 'image']],
+            ],
+            [
+                'id' => 'openrouter/auto',
+                'name' => 'Auto Router',
+                'architecture' => ['input_modalities' => ['text', 'image'], 'output_modalities' => ['text', 'image']],
+            ],
+            [
+                'id' => 'openrouter/auto-code',
+                'name' => 'Auto Code',
+                'architecture' => ['input_modalities' => ['text'], 'output_modalities' => ['text', 'image']],
+            ],
+        ]);
+
+        $ids = array_map(static function (ModelMetadata $m): string {
+            return $m->getId();
+        }, $list);
+        expectSame(
+            ['openrouter/auto', 'deepseek/deepseek-v4.1-flash-1214', 'google/gemini-2.5-flash-image', 'openrouter/auto-code'],
+            $ids,
+            ':batch should be excluded and openrouter/auto sorted first while preserving relative order.'
+        );
+
+        foreach ($list as $item) {
+            $hasImage = false;
+            foreach ($item->getSupportedCapabilities() as $cap) {
+                if ($cap->isImageGeneration()) {
+                    $hasImage = true;
+                }
+            }
+            if ($item->getId() === 'openrouter/auto' || $item->getId() === 'openrouter/auto-code') {
+                expectSame(false, $hasImage, $item->getId() . ' must not advertise imageGeneration.');
+            }
+            if ($item->getId() === 'google/gemini-2.5-flash-image') {
+                expectSame(true, $hasImage, 'Real image models must retain imageGeneration.');
+            }
+        }
+    },
 ];
 
 foreach ([

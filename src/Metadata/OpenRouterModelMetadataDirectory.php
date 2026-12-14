@@ -175,7 +175,32 @@ class OpenRouterModelMetadataDirectory extends AbstractApiBasedModelMetadataDire
             }
         }
 
-        return $modelsMetadata;
+        return $this->prioritizeDefaultModels($modelsMetadata);
+    }
+
+    /**
+     * Moves openrouter/auto ahead of the raw /models feed order so unpinned
+     * callers select a predictable default instead of whichever model launched
+     * most recently. Relative order of all other models is preserved.
+     *
+     * @since 1.1.0
+     *
+     * @param list<ModelMetadata> $modelsMetadata Discovered model metadata list.
+     * @return list<ModelMetadata> Ordered model metadata list.
+     */
+    protected function prioritizeDefaultModels(array $modelsMetadata): array
+    {
+        $preferred = [];
+        $remaining = [];
+        foreach ($modelsMetadata as $modelMetadata) {
+            if ($modelMetadata->getId() === 'openrouter/auto') {
+                $preferred[] = $modelMetadata;
+            } else {
+                $remaining[] = $modelMetadata;
+            }
+        }
+
+        return array_merge($preferred, $remaining);
     }
 
     /**
@@ -193,9 +218,17 @@ class OpenRouterModelMetadataDirectory extends AbstractApiBasedModelMetadataDire
         }
 
         $modelId = $model['id'];
+        // Skip asynchronous :batch variants that are not usable for synchronous requests.
+        if (substr($modelId, -6) === ':batch') {
+            return null;
+        }
         $modelName = isset($model['name']) && is_string($model['name']) ? $model['name'] : $modelId;
 
         $modalities = $this->getModalities($model);
+        if ($modelId === 'openrouter/auto' || strpos($modelId, 'openrouter/auto-') === 0) {
+            // OpenRouter's auto meta-routers reject non-text output modalities on /chat/completions.
+            $modalities['output'] = array_values(array_intersect($modalities['output'], ['text']));
+        }
         $capabilities = $this->determineCapabilities($modalities);
         if ($capabilities === []) {
             return null;
