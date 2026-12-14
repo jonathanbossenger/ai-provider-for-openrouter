@@ -58,6 +58,9 @@ class ImageFixtureTransport implements HttpTransporterInterface
         if ($request->getUri() === OpenRouterProvider::url('/models')) {
             return new Response(200, ['Content-Type' => 'application/json'], json_encode(imageFixture('image-models')));
         }
+        if ($request->getUri() === OpenRouterProvider::url('/audio/speech/models')) {
+            return new Response(200, ['Content-Type' => 'application/json'], '{"data":[]}');
+        }
         expectSame(OpenRouterProvider::url('/chat/completions'), $request->getUri(), 'No source fetch or other route');
         return array_shift($this->responses) ?? imageResponse(imageFixture('image-response'));
     }
@@ -65,7 +68,8 @@ class ImageFixtureTransport implements HttpTransporterInterface
     public function generations(): array
     {
         return array_values(array_filter($this->requests, static function (Request $request): bool {
-            return $request->getUri() !== OpenRouterProvider::url('/models');
+            return $request->getUri() !== OpenRouterProvider::url('/models')
+                && $request->getUri() !== OpenRouterProvider::url('/audio/speech/models');
         }));
     }
 }
