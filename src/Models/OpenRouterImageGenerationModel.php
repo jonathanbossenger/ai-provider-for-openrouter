@@ -6,6 +6,7 @@ namespace WordPress\OpenRouterAiProvider\Models;
 
 use WordPress\AiClient\Common\Exception\InvalidArgumentException;
 use WordPress\AiClient\Files\DTO\File;
+use WordPress\AiClient\Files\Enums\FileTypeEnum;
 use WordPress\AiClient\Messages\DTO\Message;
 use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\Enums\MessageRoleEnum;
@@ -80,13 +81,17 @@ class OpenRouterImageGenerationModel extends OpenRouterTextGenerationModel imple
     {
         $config = $this->getConfig();
         foreach ($config->toArray() as $key => $value) {
-            if (!in_array($key, ['systemInstruction', 'outputModalities', 'customOptions'], true)) {
+            if (!in_array($key, ['systemInstruction', 'outputModalities', 'outputFileType', 'customOptions'], true)) {
                 throw new InvalidArgumentException('Unsupported image configuration: ' . $key . '.');
             }
         }
         $output = $config->getOutputModalities();
         if ($output !== null && (!array_is_list($output) || count($output) !== 1 || !$output[0]->isImage())) {
             throw new InvalidArgumentException('The image route supports only image output, not mixed output.');
+        }
+        $outputFileType = $config->getOutputFileType();
+        if ($outputFileType !== null && !$outputFileType->isInline()) {
+            throw new InvalidArgumentException('The image route supports only inline output files.');
         }
         $requirementsConfig = ModelConfig::fromArray($config->toArray());
         if ($output !== null) {
@@ -161,6 +166,14 @@ class OpenRouterImageGenerationModel extends OpenRouterTextGenerationModel imple
                     $canonicalSets[] = $canonicalSet;
                 }
                 $values = $canonicalSets;
+            } elseif ($values !== null && $option->getName()->isOutputFileType()) {
+                $canonicalFileTypes = [];
+                foreach ($values as $fileType) {
+                    $canonicalFileTypes[] = $fileType instanceof FileTypeEnum
+                        ? FileTypeEnum::from($fileType->value)
+                        : $fileType;
+                }
+                $values = $canonicalFileTypes;
             }
             $options[] = new SupportedOption($option->getName(), $values);
         }

@@ -51,7 +51,7 @@ $tests = [
     'metadata schema revision bypasses the old SDK cache key' => static function (): void {
         $directory = new CacheRevisionDirectoryForTest();
         $oldBase = 'ai_client_' . AiClient::VERSION . '_' . md5(CacheRevisionDirectoryForTest::class);
-        expectSame($oldBase . '_openrouter_schema_v2', $directory->cacheNamespace(), 'Schema revision namespace');
+        expectSame($oldBase . '_openrouter_schema_v3', $directory->cacheNamespace(), 'Schema revision namespace');
         $property = new ReflectionProperty(AbstractApiBasedModelMetadataDirectory::class, 'localCache');
         $property->setAccessible(true);
         $property->setValue($directory, [
