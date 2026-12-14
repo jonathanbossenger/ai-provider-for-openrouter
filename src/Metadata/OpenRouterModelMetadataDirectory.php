@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WordPress\OpenRouterAiProvider\Metadata;
 
+use WordPress\AiClient\Files\Enums\FileTypeEnum;
 use WordPress\AiClient\Messages\Enums\ModalityEnum;
 use WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiBasedModelMetadataDirectory;
 use WordPress\AiClient\Providers\Http\DTO\Request;
@@ -51,6 +52,14 @@ use WordPress\OpenRouterAiProvider\Provider\OpenRouterProvider;
  */
 class OpenRouterModelMetadataDirectory extends AbstractApiBasedModelMetadataDirectory
 {
+    /** @var list<string> Well-known MP3+voice TTS models prioritized ahead of raw catalog order. */
+    private const PREFERRED_SPEECH_MODELS = [
+        'elevenlabs/eleven-v4-turbo',
+        'elevenlabs/eleven-v4',
+        'elevenlabs/eleven-flash-v2.5',
+        'elevenlabs/eleven-v3',
+        'deepgram/aura-2',
+    ];
     /**
      * Restore SDK enum singletons after a persistent cache unserializes models.
      * SDK 0.4.3 compares nested modality values by object identity during
@@ -94,6 +103,14 @@ class OpenRouterModelMetadataDirectory extends AbstractApiBasedModelMetadataDire
                         }
                         $supportedValues = $normalizedSets;
                     }
+                } elseif ($name->isOutputFileType() && is_array($supportedValues)) {
+                    $normalizedFileTypes = [];
+                    foreach ($supportedValues as $fileType) {
+                        $normalizedFileTypes[] = $fileType instanceof FileTypeEnum
+                            ? FileTypeEnum::from($fileType->value)
+                            : $fileType;
+                    }
+                    $supportedValues = $normalizedFileTypes;
                 }
                 $options[] = new SupportedOption($name, $supportedValues);
             }
@@ -146,7 +163,186 @@ class OpenRouterModelMetadataDirectory extends AbstractApiBasedModelMetadataDire
             $modelMetadataMap[$modelMetadata->getId()] = $modelMetadata;
         }
 
+        foreach ($this->fetchSpeechModelMetadataList() as $speechModel) {
+            if (!isset($modelMetadataMap[$speechModel->getId()])) {
+                $modelMetadataMap[$speechModel->getId()] = $speechModel;
+            }
+        }
+
         return $modelMetadataMap;
+    }
+
+    /**
+     * Fetches and parses dedicated text-to-speech models from /audio/speech/models.
+     * Failures are ignored so text and image discovery remain unaffected if the
+     * speech catalog endpoint is unavailable.
+     *
+     * @since 1.2.0
+     *
+     * @return list<ModelMetadata> Ordered list of speech model metadata.
+     */
+    protected function fetchSpeechModelMetadataList(): array
+    {
+        try {
+            $httpTransporter = $this->getHttpTransporter();
+            $request = new Request(
+                HttpMethodEnum::GET(),
+                OpenRouterProvider::url($this->getSpeechModelsApiPath()),
+                [],
+                null
+            );
+            $request = $this->getRequestAuthentication()->authenticateRequest($request);
+            $response = $httpTransporter->send($request);
+            if (!$response->isSuccessful()) {
+                return [];
+            }
+            return $this->parseSpeechResponseToModelMetadataList($response);
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * Parses the OpenRouter /audio/speech/models API response into ModelMetadata entries.
+     * Models with both MP3 support and a published voice enum are ordered ahead of
+     * unknown-voice or non-MP3 models so zero-config TTS works out of the box.
+     *
+     * @since 1.2.0
+     *
+     * @param Response $response HTTP response from /audio/speech/models.
+     * @return list<ModelMetadata> List of speech model metadata.
+     */
+    protected function parseSpeechResponseToModelMetadataList(Response $response): array
+    {
+        $responseData = $response->getData();
+        if (!is_array($responseData) || !isset($responseData['data']) || !is_array($responseData['data'])) {
+            return [];
+        }
+
+        $curated = [];
+        $preferred = [];
+        $fallback = [];
+        foreach ($responseData['data'] as $model) {
+            if (!is_array($model)) {
+                continue;
+            }
+            $parsed = $this->parseSpeechModelToMetadata($model);
+            if ($parsed === null) {
+                continue;
+            }
+            $curatedIndex = array_search($parsed['metadata']->getId(), self::PREFERRED_SPEECH_MODELS, true);
+            if ($curatedIndex !== false) {
+                $curated[(int) $curatedIndex] = $parsed['metadata'];
+            } elseif ($parsed['hasPreferredDefaults']) {
+                $preferred[] = $parsed['metadata'];
+            } else {
+                $fallback[] = $parsed['metadata'];
+            }
+        }
+        ksort($curated);
+
+        return array_merge(array_values($curated), $preferred, $fallback);
+    }
+
+    /**
+     * Parses a single entry from /audio/speech/models into ModelMetadata.
+     *
+     * @since 1.2.0
+     *
+     * @param array<string, mixed> $model Raw speech model entry.
+     * @return array{metadata: ModelMetadata, hasPreferredDefaults: bool}|null
+     */
+    protected function parseSpeechModelToMetadata(array $model): ?array
+    {
+        if (!isset($model['id']) || !is_string($model['id']) || $model['id'] === '') {
+            return null;
+        }
+        $modelId = $model['id'];
+        $modelName = isset($model['name']) && is_string($model['name']) ? $model['name'] : $modelId;
+
+        $speechParams = [];
+        $outputModalities = $model['output_modalities'] ?? [];
+        if (is_array($outputModalities)) {
+            foreach ($outputModalities as $entry) {
+                if (is_array($entry) && ($entry['type'] ?? null) === 'speech') {
+                    $params = $entry['supported_parameters'] ?? [];
+                    if (is_array($params)) {
+                        $speechParams = $params;
+                    }
+                    break;
+                }
+            }
+        }
+
+        $formatMap = [
+            'mp3' => 'audio/mpeg',
+            'wav' => 'audio/wav',
+            'pcm' => 'audio/pcm',
+        ];
+        $mimeTypes = [];
+        $formatDescriptor = $speechParams['response_format'] ?? null;
+        if (is_array($formatDescriptor) && ($formatDescriptor['type'] ?? null) === 'enum') {
+            foreach ($this->normalizeStrings($formatDescriptor['values'] ?? []) as $fmt) {
+                if (isset($formatMap[$fmt])) {
+                    $mimeTypes[] = $formatMap[$fmt];
+                }
+            }
+        }
+        if ($mimeTypes === []) {
+            $mimeTypes = ['audio/mpeg'];
+        } else {
+            $mimeTypes = array_values(array_unique($mimeTypes));
+        }
+
+        $voices = null;
+        $voiceDescriptor = $speechParams['voice'] ?? null;
+        if (
+            is_array($voiceDescriptor)
+            && ($voiceDescriptor['type'] ?? null) === 'enum'
+            && is_array($voiceDescriptor['values'] ?? null)
+        ) {
+            $cleanVoices = [];
+            foreach ($voiceDescriptor['values'] as $voice) {
+                if (is_string($voice) && trim($voice) !== '') {
+                    $cleanVoices[] = trim($voice);
+                }
+            }
+            $cleanVoices = array_values(array_unique($cleanVoices));
+            if ($cleanVoices !== []) {
+                $voices = $cleanVoices;
+            }
+        }
+
+        $options = [
+            new SupportedOption(OptionEnum::inputModalities(), [[ModalityEnum::text()]]),
+            new SupportedOption(OptionEnum::outputModalities(), [[ModalityEnum::audio()]]),
+            new SupportedOption(OptionEnum::outputFileType(), [FileTypeEnum::inline()]),
+            new SupportedOption(OptionEnum::outputMimeType(), $mimeTypes),
+            new SupportedOption(OptionEnum::outputSpeechVoice(), $voices),
+            new SupportedOption(OptionEnum::customOptions()),
+        ];
+
+        return [
+            'metadata' => new ModelMetadata(
+                $modelId,
+                $modelName,
+                [CapabilityEnum::textToSpeechConversion()],
+                $options
+            ),
+            'hasPreferredDefaults' => $voices !== null && in_array('audio/mpeg', $mimeTypes, true),
+        ];
+    }
+
+    /**
+     * Gets the API path for listing dedicated text-to-speech models.
+     *
+     * @since 1.2.0
+     *
+     * @return string API path.
+     */
+    protected function getSpeechModelsApiPath(): string
+    {
+        return '/audio/speech/models';
     }
 
     /**

@@ -114,6 +114,9 @@ class SerializedCacheFixtureTransport extends FixtureTransport
             $this->modelsRequests++;
             return new Response(200, ['Content-Type' => 'application/json'], json_encode(fixture('image-models')));
         }
+        if ($request->getUri() === OpenRouterProvider::url('/audio/speech/models')) {
+            return new Response(200, ['Content-Type' => 'application/json'], '{"data":[]}');
+        }
         $this->requests[] = $request;
         $data = $request->getData();
         if (in_array('image', $data['modalities'] ?? [], true)) {

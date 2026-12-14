@@ -17,6 +17,7 @@ use WordPress\AiClient\Providers\Models\DTO\ModelMetadata;
 use WordPress\OpenRouterAiProvider\Metadata\OpenRouterModelMetadataDirectory;
 use WordPress\OpenRouterAiProvider\Models\OpenRouterImageGenerationModel;
 use WordPress\OpenRouterAiProvider\Models\OpenRouterTextGenerationModel;
+use WordPress\OpenRouterAiProvider\Models\OpenRouterTextToSpeechConversionModel;
 
 /**
  * Class for the AI Provider for OpenRouter.
@@ -45,6 +46,11 @@ class OpenRouterProvider extends AbstractApiProvider
         ProviderMetadata $providerMetadata
     ): ModelInterface {
         $capabilities = $modelMetadata->getSupportedCapabilities();
+        foreach ($capabilities as $capability) {
+            if ($capability->isTextToSpeechConversion()) {
+                return new OpenRouterTextToSpeechConversionModel($modelMetadata, $providerMetadata);
+            }
+        }
         foreach ($capabilities as $capability) {
             if ($capability->isImageGeneration()) {
                 return new OpenRouterImageGenerationModel($modelMetadata, $providerMetadata);
