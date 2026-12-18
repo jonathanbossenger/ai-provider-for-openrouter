@@ -98,6 +98,13 @@ function offline_run(array $options): int
     offline_case('plugin init registration', static function () {
         integration_check(AiClient::defaultRegistry()->hasProvider('openrouter'), 'Provider absent');
     });
+    offline_case('connector logo', static function () {
+        $path = \WordPress\OpenRouterAiProvider\Provider\OpenRouterProvider::metadata()->getLogoPath();
+        integration_check($path === realpath(__DIR__ . '/../../assets/openrouter-icon.svg'), 'Logo path mismatch');
+        $connector = wp_get_connector('openrouter');
+        $url = plugins_url('assets/openrouter-icon.svg', dirname(__DIR__, 2) . '/ai-provider-for-openrouter.php');
+        integration_check(($connector['logo_url'] ?? null) === $url, 'Connector logo URL mismatch');
+    });
     offline_case('ordinary multimodal text', static function () {
         integration_result(integration_builder()->generate_text_result());
         integration_check(!isset(offline_payload()['modalities']), 'Unexpected modalities');
@@ -252,7 +259,7 @@ try {
     $options = integration_options($argv, ['--wordpress', '--cache']);
     if (isset($options['help']) || isset($options['list'])) {
         echo "Usage: php tests/integration/offline.php --wordpress PATH --cache normal|serialized\n";
-        echo "Each invocation runs 36 synthetic WordPress cases. No key or outbound HTTP.\n";
+        echo "Each invocation runs 37 synthetic WordPress cases. No key or outbound HTTP.\n";
         exit(0);
     }
     integration_check(isset($options['wordpress']) && in_array($options['cache'] ?? '', ['normal', 'serialized'], true),
