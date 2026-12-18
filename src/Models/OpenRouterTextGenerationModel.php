@@ -202,6 +202,7 @@ class OpenRouterTextGenerationModel extends AbstractOpenAiCompatibleTextGenerati
      * @param list<Message> $messages The messages to prepare.
      * @param string|null $systemInstruction Optional system instruction.
      * @return list<array<string, mixed>> The prepared messages parameter.
+     * @throws InvalidArgumentException When a parallel function response has no call ID.
      */
     protected function prepareMessagesParam(array $messages, ?string $systemInstruction = null): array
     {
@@ -210,6 +211,10 @@ class OpenRouterTextGenerationModel extends AbstractOpenAiCompatibleTextGenerati
             $parts = $message->getParts();
             if (count($parts) > 1 && $this->isAllFunctionResponses($parts)) {
                 foreach ($parts as $part) {
+                    $response = $part->getFunctionResponse();
+                    if ($response === null || (string) $response->getId() === '') {
+                        throw new InvalidArgumentException('Each parallel function response requires a call ID.');
+                    }
                     $expanded[] = new Message($message->getRole(), [$part]);
                 }
                 continue;
