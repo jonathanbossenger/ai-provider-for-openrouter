@@ -427,6 +427,15 @@ $tests['inline outputFileType accepted by SDK image builder and model'] = static
         ->generateImageResult();
     expectSame('image/png', $result->toImageFile()->getMimeType(), 'Inline outputFileType returns inline image');
 };
+$tests['inline outputFileType accepted by direct model with deserialized metadata'] = static function (): void {
+    $config = new ModelConfig();
+    $config->setOutputFileType(FileTypeEnum::inline());
+    $transport = new ImageFixtureTransport();
+    $result = directImage($transport, $config, unserialize(serialize(imageMetadata())))
+        ->generateImageResult(prompt());
+    expectSame(1, count($transport->generations()), 'One generation request');
+    expectSame(true, $result->toImageFile()->isInline(), 'Deserialized metadata still returns inline image');
+};
 foreach (['model', 'models', 'messages', 'prompt', 'modalities', 'stream', 'tools', 'tool_choice', 'response_format', 'n', 'size', 'quality', 'aspect_ratio', 'resolution', 'output_format', 'input_references', 'audio', 'video', 'max_tokens', 'seed', 'plugins', 'unknown'] as $key) {
     $tests['custom image contract/config bypass rejected ' . $key] = static function () use ($key): void {
         $config = new ModelConfig();

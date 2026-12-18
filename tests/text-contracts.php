@@ -10,6 +10,7 @@ use Psr\SimpleCache\CacheInterface;
 use WordPress\AiClient\AiClient;
 use WordPress\AiClient\Builders\PromptBuilder;
 use WordPress\AiClient\Files\DTO\File;
+use WordPress\AiClient\Files\Enums\FileTypeEnum;
 use WordPress\AiClient\Messages\DTO\Message;
 use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\Enums\MessageRoleEnum;
@@ -195,7 +196,8 @@ $tests = [
             expectSame('json_schema', $transport->requests[1]->getData()['response_format']['type'], 'Text schema payload after cache read');
 
             (new PromptBuilder($registry, 'draw a tree'))->usingProvider('openrouter')
-                ->usingModelPreference('fixture/dual')->generateImageResult();
+                ->usingModelPreference('fixture/dual')->asOutputFileType(FileTypeEnum::inline())
+                ->generateImageResult();
             expectSame(['text', 'image'], $transport->requests[2]->getData()['modalities'], 'Image route selected after cache read');
 
             (new PromptBuilder($registry, 'answer'))->usingProvider('openrouter')

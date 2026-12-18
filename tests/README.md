@@ -88,10 +88,11 @@ exercise requests and results. No generated/input URL or local path is retrieved
   to OpenRouter, never downloaded by this adapter. Caller-created SDK File DTOs
   may themselves read caller-supplied local files; this adapter adds no path or
   URL resolution from generated responses.
-- Image calls accept systemInstruction, image-only outputModalities, and bounded
+- Image calls accept systemInstruction, image-only outputModalities, inline
+  outputFileType (`remote` is rejected locally), and bounded
   customOptions (`image_config` with a validated aspect ratio; `user`; provider `only/order/ignore`, `allow_fallbacks`, simple
   `sort`). Every other configured SDK field is rejected locally, even explicit
-  candidateCount=1: count, MIME/file type, size/aspect/orientation, sampling,
+  candidateCount=1: count, MIME type, size/aspect/orientation, sampling,
   tools/schema and streaming are not silently ignored or coerced. Custom options
   cannot override model/messages/modalities or bypass those restrictions. Shared
   dual-model metadata still supports text tools/schema/options; this is not a
