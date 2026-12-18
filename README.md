@@ -131,3 +131,5 @@ putenv('OPENROUTER_API_KEY=your-api-key');
 ## License
 
 GPL-2.0-or-later
+
+The bundled [OpenRouter icon](https://github.com/OpenRouterTeam/docs/blob/4b4b034e980b8591fb887d5d7008737afd9547c9/assets/favicon-v2.svg) is an OpenRouter brand asset.

@@ -260,7 +260,7 @@ and sanitized.
 | `image-contracts.php` | 171 image selection, input/history/configuration, result/MIME/order/usage/finish and malformed-response contracts |
 | `plugin-no-wordpress.php`, `plugin-bootstrap.php` | 3 absent-WordPress, absent/late-SDK and repeated-registration contracts |
 | `integration/guard-contracts.php` | 8 keyless opt-in/model/endpoint/count/cost/ledger/locking guards; included in the default runner |
-| `integration/offline.php` | 36 WordPress text/image cases per cache mode (normal and serialize/unserialize) |
+| `integration/offline.php` | 37 WordPress cases per cache mode (normal and serialize/unserialize), including connector logo |
 | `integration/dry-run.php` | All 17 live case builders and assertions with synthetic transport; zero inference |
 | `integration/live.php` | Explicitly authorized authenticated text and image matrix, separate from fixtures |
 
