@@ -396,6 +396,53 @@ $tests = [
         expectSame(['role' => 'tool', 'content' => '{"answer":"hello"}', 'tool_call_id' => 'call_fixture'], $payload['messages'][2], 'Tool response encoded');
         expectSame('{"answer":"hello"}', $next->toText(), 'Next text parsed');
     },
+    'parallel multi-part function responses split into individual tool messages' => static function (): void {
+        $transport = new FixtureTransport();
+        $transport->responses = [fixture('text-response')];
+        $config = new ModelConfig();
+        $config->setFunctionDeclarations([declaration()]);
+        $model = directModel(['supported_parameters' => ['tools']], $config, $transport);
+
+        $messages = [
+            new Message(MessageRoleEnum::user(), [new MessagePart('Check two things.')]),
+            new Message(MessageRoleEnum::user(), [
+                new MessagePart(new FunctionResponse('call_1', 'lookup', ['a' => 1])),
+                new MessagePart(new FunctionResponse('call_2', 'lookup', ['b' => 2])),
+            ]),
+        ];
+        $next = $model->generateTextResult($messages);
+        $payload = $transport->requests[0]->getData();
+        expectSame(['role' => 'tool', 'content' => '{"a":1}', 'tool_call_id' => 'call_1'], $payload['messages'][1], 'First tool response encoded');
+        expectSame(['role' => 'tool', 'content' => '{"b":2}', 'tool_call_id' => 'call_2'], $payload['messages'][2], 'Second tool response encoded');
+        expectSame('{"answer":"hello"}', $next->toText(), 'Final text parsed');
+    },
+    'parallel function responses without a call ID reject before transport' => static function (): void {
+        $config = new ModelConfig();
+        $config->setFunctionDeclarations([declaration()]);
+        rejectBeforeTransport(
+            ['supported_parameters' => ['tools']],
+            $config,
+            'Each parallel function response requires a call ID.',
+            [new Message(MessageRoleEnum::user(), [
+                new MessagePart(new FunctionResponse('call_1', 'lookup', ['a' => 1])),
+                new MessagePart(new FunctionResponse('', 'lookup', ['b' => 2])),
+            ])]
+        );
+    },
+    'function responses mixed with text reject before transport' => static function (): void {
+        $config = new ModelConfig();
+        $config->setFunctionDeclarations([declaration()]);
+        rejectBeforeTransport(
+            ['supported_parameters' => ['tools']],
+            $config,
+            'The API only allows a single function response',
+            [new Message(MessageRoleEnum::user(), [
+                new MessagePart(new FunctionResponse('call_1', 'lookup', ['a' => 1])),
+                new MessagePart(new FunctionResponse('call_2', 'lookup', ['b' => 2])),
+                new MessagePart('Summarize both results.'),
+            ])]
+        );
+    },
 ];
 
 foreach ([false, null, 0, 'true'] as $value) {
