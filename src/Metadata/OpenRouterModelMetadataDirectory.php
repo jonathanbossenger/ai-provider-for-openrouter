@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WordPress\OpenRouterAiProvider\Metadata;
 
+use WordPress\AiClient\Files\Enums\FileTypeEnum;
 use WordPress\AiClient\Messages\Enums\ModalityEnum;
 use WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiBasedModelMetadataDirectory;
 use WordPress\AiClient\Providers\Http\DTO\Request;
@@ -94,6 +95,14 @@ class OpenRouterModelMetadataDirectory extends AbstractApiBasedModelMetadataDire
                         }
                         $supportedValues = $normalizedSets;
                     }
+                } elseif ($name->isOutputFileType() && is_array($supportedValues)) {
+                    $normalizedFileTypes = [];
+                    foreach ($supportedValues as $fileType) {
+                        $normalizedFileTypes[] = $fileType instanceof FileTypeEnum
+                            ? FileTypeEnum::from($fileType->value)
+                            : $fileType;
+                    }
+                    $supportedValues = $normalizedFileTypes;
                 }
                 $options[] = new SupportedOption($name, $supportedValues);
             }
@@ -116,7 +125,7 @@ class OpenRouterModelMetadataDirectory extends AbstractApiBasedModelMetadataDire
      */
     protected function getBaseCacheKey(): string
     {
-        return parent::getBaseCacheKey() . '_openrouter_schema_v2';
+        return parent::getBaseCacheKey() . '_openrouter_schema_v3';
     }
 
     /**
@@ -364,6 +373,7 @@ class OpenRouterModelMetadataDirectory extends AbstractApiBasedModelMetadataDire
         }
         if (in_array('image', $modalities['output'], true)) {
             $outputSets[] = [ModalityEnum::image()];
+            $supportedOptions[] = new SupportedOption(OptionEnum::outputFileType(), [FileTypeEnum::inline()]);
         }
         $supportedOptions[] = new SupportedOption(OptionEnum::outputModalities(), $outputSets);
         return $supportedOptions;

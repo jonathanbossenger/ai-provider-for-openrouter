@@ -19,7 +19,7 @@ Composer warns that the copied lock hash differs from the reduced manifest; the 
 are deliberately retained. No dependency update is performed. The bootstrap refuses an existing
 directory, runs no external commands, and never deletes anything. Keep the printed path for replay.
 
-The supported-options runner (18 cases) evolves PR #3 head
+The supported-options runner (19 cases) evolves PR #3 head
 1386a995a8892dcf688e7047601d87ced9808562, authored by @foo-bender. Parameter intent originated with @bradvin at 0e0d2797e9281260aa2a3fc7acc88e1c368dfd09;
 baseline fix at 6caee1b3e05a013197809ae5468cb5c719f0e1a8 and topK fix at the
 head above. Only those tests and specific option/helper additions are reused,
@@ -71,8 +71,8 @@ They prove no typed topK is selectable when the SDK omits top_k, preserving othe
 
 ## Image contract gate
 
-The runner also executes 169 image contracts (241 provider contracts: 18 options, 54 text,
-169 image; plus 3 plugin bootstrap and 8 live-guard contracts, 252 default tests total). Real SDK registry/PromptBuilder `generateImageResult()` performs normal
+The runner also executes 171 image contracts (244 provider contracts: 19 options, 54 text,
+171 image; plus 3 plugin bootstrap and 8 live-guard contracts, 255 default tests total). Real SDK registry/PromptBuilder `generateImageResult()` performs normal
 image-only requirement selection and interface dispatch. Synthetic dual-output,
 image-only, text-only and malformed metadata fixtures and a strict mock transport
 exercise requests and results. No generated/input URL or local path is retrieved.
@@ -88,10 +88,11 @@ exercise requests and results. No generated/input URL or local path is retrieved
   to OpenRouter, never downloaded by this adapter. Caller-created SDK File DTOs
   may themselves read caller-supplied local files; this adapter adds no path or
   URL resolution from generated responses.
-- Image calls accept systemInstruction, image-only outputModalities, and bounded
+- Image calls accept systemInstruction, image-only outputModalities, inline
+  outputFileType (`remote` is rejected locally), and bounded
   customOptions (`image_config` with a validated aspect ratio; `user`; provider `only/order/ignore`, `allow_fallbacks`, simple
   `sort`). Every other configured SDK field is rejected locally, even explicit
-  candidateCount=1: count, MIME/file type, size/aspect/orientation, sampling,
+  candidateCount=1: count, MIME type, size/aspect/orientation, sampling,
   tools/schema and streaming are not silently ignored or coerced. Custom options
   cannot override model/messages/modalities or bypass those restrictions. Shared
   dual-model metadata still supports text tools/schema/options; this is not a
@@ -254,9 +255,9 @@ and sanitized.
 
 | Gate | Cases and purpose |
 |---|---|
-| `model-supported-options.php` | 18 metadata, cache, discovery, dispatch and option contracts |
+| `model-supported-options.php` | 19 metadata, cache, discovery, dispatch and option contracts |
 | `text-contracts.php` | 54 text, tools/round trip, JSON/schema, true/false/unset strict, vision and rejection contracts |
-| `image-contracts.php` | 169 image selection, input/history/configuration, result/MIME/order/usage/finish and malformed-response contracts |
+| `image-contracts.php` | 171 image selection, input/history/configuration, result/MIME/order/usage/finish and malformed-response contracts |
 | `plugin-no-wordpress.php`, `plugin-bootstrap.php` | 3 absent-WordPress, absent/late-SDK and repeated-registration contracts |
 | `integration/guard-contracts.php` | 8 keyless opt-in/model/endpoint/count/cost/ledger/locking guards; included in the default runner |
 | `integration/offline.php` | 36 WordPress text/image cases per cache mode (normal and serialize/unserialize) |

@@ -108,7 +108,8 @@ $result = AiClient::prompt('A red square on a white background')
     ->generateImageResult();
 ```
 
-Typed image count, file type, size/orientation, sampling, tools/schema and
+The typed output file type may be set to `inline`; `remote` is rejected locally.
+Typed image count, MIME type, size/orientation, sampling, tools/schema and
 streaming options are not implemented and fail locally. Generated results must
 contain inline PNG, JPEG, WebP or GIF data; remote URLs and SVG are rejected.
 For missing image token counts, the SDK receives a zero compatibility placeholder;

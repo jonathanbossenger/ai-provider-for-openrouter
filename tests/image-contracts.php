@@ -408,7 +408,7 @@ foreach ([
     'candidateCount' => 1, 'maxTokens' => 1, 'temperature' => 0.5, 'topP' => 0.9, 'topK' => 1,
     'stopSequences' => ['stop'], 'presencePenalty' => 0.0, 'frequencyPenalty' => 0.0,
     'logprobs' => false, 'topLogprobs' => 1, 'functionDeclarations' => [], 'webSearch' => new WebSearch(),
-    'outputFileType' => FileTypeEnum::inline(), 'outputMimeType' => 'image/png', 'outputSchema' => [],
+    'outputFileType' => FileTypeEnum::remote(), 'outputMimeType' => 'image/png', 'outputSchema' => [],
     'outputMediaOrientation' => MediaOrientationEnum::landscape(), 'outputMediaAspectRatio' => '1:1',
     'outputSpeechVoice' => 'voice',
 ] as $key => $value) {
@@ -419,6 +419,23 @@ foreach ([
         imageReject($config);
     };
 }
+$tests['inline outputFileType accepted by SDK image builder and model'] = static function (): void {
+    $transport = new ImageFixtureTransport();
+    $transport->responses[] = imageResponse(imageFixture('image-response'));
+    $result = imageBuilder($transport)
+        ->asOutputFileType(FileTypeEnum::inline())
+        ->generateImageResult();
+    expectSame('image/png', $result->toImageFile()->getMimeType(), 'Inline outputFileType returns inline image');
+};
+$tests['inline outputFileType accepted by direct model with deserialized metadata'] = static function (): void {
+    $config = new ModelConfig();
+    $config->setOutputFileType(FileTypeEnum::inline());
+    $transport = new ImageFixtureTransport();
+    $result = directImage($transport, $config, unserialize(serialize(imageMetadata())))
+        ->generateImageResult(prompt());
+    expectSame(1, count($transport->generations()), 'One generation request');
+    expectSame(true, $result->toImageFile()->isInline(), 'Deserialized metadata still returns inline image');
+};
 foreach (['model', 'models', 'messages', 'prompt', 'modalities', 'stream', 'tools', 'tool_choice', 'response_format', 'n', 'size', 'quality', 'aspect_ratio', 'resolution', 'output_format', 'input_references', 'audio', 'video', 'max_tokens', 'seed', 'plugins', 'unknown'] as $key) {
     $tests['custom image contract/config bypass rejected ' . $key] = static function () use ($key): void {
         $config = new ModelConfig();
@@ -567,9 +584,10 @@ $tests['malformed inline input data rejected before transport'] = static functio
 $tests['all unimplemented modality/streaming requirements rejected with image-only options bounded'] = static function (): void {
     $metadata = imageMetadata('fixture/image-only');
     $names = array_map(static function ($option): string { return $option->getName()->value; }, $metadata->getSupportedOptions());
-    foreach (['maxTokens', 'temperature', 'functionDeclarations', 'outputMimeType', 'outputFileType', 'candidateCount', 'outputMediaAspectRatio'] as $option) {
+    foreach (['maxTokens', 'temperature', 'functionDeclarations', 'outputMimeType', 'candidateCount', 'outputMediaAspectRatio'] as $option) {
         expectSame(false, in_array($option, $names, true), 'No text or unimplemented image option');
     }
+    expectSame(true, in_array('outputFileType', $names, true), 'Image-only model advertises inline outputFileType');
     foreach ([[ModalityEnum::text(), ModalityEnum::image()], [ModalityEnum::audio()], [ModalityEnum::video()]] as $modalities) {
         $config = new ModelConfig();
         $config->setOutputModalities($modalities);
